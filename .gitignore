@@ -3,3 +3,4 @@ __pycache__/
 *.pyc
 .venv/
 task-api.tar.gz
+docs/report.docx
