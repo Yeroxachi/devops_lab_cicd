@@ -12,12 +12,18 @@ jobs:
       IMAGE_TAG: ${{ github.sha }}
     steps:
       - uses: actions/checkout@v4
-      - name: Configure and start
-        run: |
-          cp .env.example .env
-          docker compose up -d --build --wait --wait-timeout 120
+      - name: Configure
+        run: cp .env.example .env
+      - name: Seed v1 schema (migration test)
+        run: bash migration-test.sh seed
+      - name: Build and start
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: Verify migration kept existing tasks
+        run: bash migration-test.sh verify
       - name: Integration tests
         run: bash smoke.sh
+      - name: Persistence and outage recovery
+        run: bash resilience.sh
       - name: Export tested image
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         run: docker save task-api:$IMAGE_TAG | gzip > task-api.tar.gz
