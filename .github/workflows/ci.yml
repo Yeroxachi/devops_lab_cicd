@@ -1,0 +1,34 @@
+name: Integration CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      IMAGE_TAG: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure and start
+        run: |
+          cp .env.example .env
+          docker compose up -d --build --wait --wait-timeout 120
+      - name: Integration tests
+        run: bash smoke.sh
+      - name: Export tested image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: docker save task-api:$IMAGE_TAG | gzip > task-api.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          name: task-api-${{ github.sha }}
+          path: task-api.tar.gz
+          retention-days: 3
+      - name: Diagnostics and cleanup
+        if: always()
+        run: |
+          docker compose logs --no-color || true
+          docker compose down -v || true
