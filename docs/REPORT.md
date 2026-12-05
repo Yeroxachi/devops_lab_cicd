@@ -102,7 +102,10 @@ that the row is returned by `GET /tasks?status=pending`.
 - Pipeline jobs: `lint` (py_compile, shellcheck, `docker compose config`) → `build` (image
   `task-api:<commit-sha>`, passed on via `docker save`/`load`) → `smoke`, `migration`,
   `resilience` in parallel → `deliver`. A failure is visible per stage in the workflow graph.
-- Push to `main` exports the tested image as artifact `task-api-<commit-sha>` (job `deliver`).
+- Push to `main` exports the tested image as artifact `task-api-<commit-sha>` (job `deliver`)
+  and pushes the same image to Docker Hub as `<user>/task-api:<commit-sha>` and `:latest`.
+  Credentials are the repository secrets `DOCKERHUB_USERNAME` / `DOCKERHUB_TOKEN` (an access
+  token, not the password); they are never available to pull-request runs. TODO: Docker Hub link.
 
 ### 5.4 Pull request and CI
 The first push of `feature/project-tracking` deliberately expected 400 for a missing ID; the run

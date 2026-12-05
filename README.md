@@ -51,7 +51,18 @@ lint → build ─┬→ smoke ──────┐
               └→ resilience ─┘
 ```
 
-`build` builds `task-api:<commit-sha>` once and passes it to the test jobs as an artifact (`docker save` / `docker load`), so every test runs against the same image. `deliver` publishes that tested image as artifact `task-api-<commit-sha>`.
+`build` builds `task-api:<commit-sha>` once and passes it to the test jobs as an artifact (`docker save` / `docker load`), so every test runs against the same image. `deliver` publishes that tested image as artifact `task-api-<commit-sha>` and pushes it to Docker Hub as `<user>/task-api:<commit-sha>` and `<user>/task-api:latest`.
+
+### Docker Hub secrets
+
+The push needs two repository secrets (GitHub → Settings → Secrets and variables → Actions):
+
+| Secret | Value |
+|---|---|
+| `DOCKERHUB_USERNAME` | Docker Hub username |
+| `DOCKERHUB_TOKEN` | Docker Hub personal access token with Read & Write scope (not the account password) |
+
+Without them `deliver` still uploads the artifact and only shows a warning that the push was skipped. Pull requests never get the secrets, and the push runs only for `main`.
 
 ## Schema migrations
 
