@@ -11,5 +11,5 @@ curl -fsS "$base/tasks" | grep -q "$marker"
 status=$(curl -sS -o /dev/null -w '%{http_code}' \
   -H 'Content-Type: application/json' \
   -d '{"title":""}' "$base/tasks")
-test "$status" = 422
+test "$status" = 400
 echo 'All smoke tests passed'
