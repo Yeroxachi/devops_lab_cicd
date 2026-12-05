@@ -56,7 +56,7 @@ def health():
     try:
         with connect() as conn:
             migrate(conn)
-        return {"status": "ok"}
+        return {"status": "ok", "version": "v2"}
     except psycopg.Error:
         return {"status": "unavailable"}, 503
 
