@@ -99,7 +99,10 @@ that the row is returned by `GET /tasks?status=pending`.
   update, invalid status (body and query), missing ID, metrics.
 - `resilience.sh`: task survives `docker compose down` / `up`; `/health` and `/tasks` return 503
   while `db` is stopped and `/health` returns 200 after `start db`; timestamps are printed in the log.
-- Push to `main` exports `task-api:<commit-sha>` as artifact `task-api-<commit-sha>`.
+- Pipeline jobs: `lint` (py_compile, shellcheck, `docker compose config`) → `build` (image
+  `task-api:<commit-sha>`, passed on via `docker save`/`load`) → `smoke`, `migration`,
+  `resilience` in parallel → `deliver`. A failure is visible per stage in the workflow graph.
+- Push to `main` exports the tested image as artifact `task-api-<commit-sha>` (job `deliver`).
 
 ### 5.4 Pull request and CI
 The first push of `feature/project-tracking` deliberately expected 400 for a missing ID; the run

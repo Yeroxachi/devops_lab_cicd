@@ -43,7 +43,15 @@ Any endpoint returns 503 while the database is unreachable.
 * `migration-test.sh seed|verify` — seeds a v1 schema (no `status`) before the API starts, then checks the legacy row survived with status `pending`.
 * `resilience.sh` — task survives `docker compose down`/`up`; `/health` and `/tasks` return 503 while `db` is stopped and recover to 200.
 
-All three run in GitHub Actions (`.github/workflows/ci.yml`). A push to `main` additionally exports the tested image `task-api:<commit-sha>` as a workflow artifact.
+All three run in GitHub Actions (`.github/workflows/ci.yml`) as separate jobs:
+
+```
+lint → build ─┬→ smoke ──────┐
+              ├→ migration ──┼→ deliver (push to main only)
+              └→ resilience ─┘
+```
+
+`build` builds `task-api:<commit-sha>` once and passes it to the test jobs as an artifact (`docker save` / `docker load`), so every test runs against the same image. `deliver` publishes that tested image as artifact `task-api-<commit-sha>`.
 
 ## Schema migrations
 

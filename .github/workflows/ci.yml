@@ -4,37 +4,132 @@ on:
   pull_request:
 permissions:
   contents: read
+env:
+  IMAGE_TAG: ${{ github.sha }}
+
 jobs:
-  integration:
+  lint:
+    name: Lint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    env:
-      IMAGE_TAG: ${{ github.sha }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
-        run: cp .env.example .env
-      - name: Seed v1 schema (migration test)
-        run: bash migration-test.sh seed
-      - name: Build and start
-        run: docker compose up -d --build --wait --wait-timeout 120
-      - name: Verify migration kept existing tasks
-        run: bash migration-test.sh verify
-      - name: Integration tests
-        run: bash smoke.sh
-      - name: Persistence and outage recovery
-        run: bash resilience.sh
-      - name: Export tested image
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+      - name: Python syntax
+        run: python -m py_compile app.py
+      - name: Shell scripts (shellcheck)
+        run: shellcheck -S warning smoke.sh resilience.sh migration-test.sh
+      - name: Compose file
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+
+  build:
+    name: Build image
+    needs: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build task-api:${{ github.sha }}
+        run: |
+          cp .env.example .env
+          docker compose build api
+      - name: Save image
         run: docker save task-api:$IMAGE_TAG | gzip > task-api.tar.gz
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         with:
-          name: task-api-${{ github.sha }}
+          name: image-${{ github.sha }}
           path: task-api.tar.gz
-          retention-days: 3
+          retention-days: 1
+
+  # The three test jobs run in parallel on separate runners, each against
+  # the exact image produced by the build job.
+  smoke:
+    name: Smoke tests
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-${{ github.sha }}
+      - name: Load image
+        run: gunzip -c task-api.tar.gz | docker load
+      - name: Start stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --no-build --wait --wait-timeout 120
+      - name: API smoke tests
+        run: bash smoke.sh
       - name: Diagnostics and cleanup
         if: always()
         run: |
           docker compose logs --no-color || true
           docker compose down -v || true
+
+  migration:
+    name: Migration test
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-${{ github.sha }}
+      - name: Load image
+        run: gunzip -c task-api.tar.gz | docker load
+      - name: Seed v1 schema
+        run: |
+          cp .env.example .env
+          bash migration-test.sh seed
+      - name: Start new API on v1 data
+        run: docker compose up -d --no-build --wait --wait-timeout 120
+      - name: Verify existing tasks kept
+        run: bash migration-test.sh verify
+      - name: Diagnostics and cleanup
+        if: always()
+        run: |
+          docker compose logs --no-color || true
+          docker compose down -v || true
+
+  resilience:
+    name: Persistence and recovery
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-${{ github.sha }}
+      - name: Load image
+        run: gunzip -c task-api.tar.gz | docker load
+      - name: Start stack
+        run: |
+          cp .env.example .env
+          docker compose up -d --no-build --wait --wait-timeout 120
+      - name: Persistence and outage recovery
+        run: bash resilience.sh
+      - name: Diagnostics and cleanup
+        if: always()
+        run: |
+          docker compose logs --no-color || true
+          docker compose down -v || true
+
+  deliver:
+    name: Deliver versioned image
+    needs: [smoke, migration, resilience]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-${{ github.sha }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: task-api-${{ github.sha }}
+          path: task-api.tar.gz
+          retention-days: 3
