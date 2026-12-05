@@ -15,6 +15,8 @@ req() {
 expect() {
   if [ "$code" != "$1" ]; then
     echo "FAIL: $2 — expected $1, got $code: $body" >&2
+    # Surfaces the failure as an annotation in the GitHub Actions run summary.
+    [ -n "${GITHUB_ACTIONS:-}" ] && echo "::error title=Smoke test failed::$2 — expected $1, got $code"
     exit 1
   fi
   echo "ok   $2 ($code)"
@@ -74,7 +76,7 @@ expect 400 "GET /tasks?status=archived"
 
 # Missing ID
 req PATCH /tasks/999999999 '{"status":"done"}'
-expect 400 "PATCH missing id"
+expect 404 "PATCH missing id"
 
 # Metrics
 req GET /metrics
